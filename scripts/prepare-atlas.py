@@ -23,6 +23,13 @@ mapping=[
  ('gastro','Gastrocnemio',['FMA45950'],'muscular'),
  ('soleus','Sóleo',['FMA22542'],'muscular'),
  ('tibant','Tibial anterior',['FMA22532'],'muscular'),
+ # Versión 8 · Fase 1. Grupos sin concepto único en BodyParts3D: se unen sus porciones por ID FMA.
+ # Psoas ilíaco = psoas mayor + ilíaco. Erectores = iliocostal + longísimo + espinoso (sin semiespinoso,
+ # que es transversoespinoso). FMA77179 incluye dos mallas cervicales que los datos solo llaman «spinalis».
+ # Dorsal ancho, recto abdominal, transverso y oblicuo interno no existen en BodyParts3D 4.0.
+ ('iliopsoas','Psoas ilíaco',['FMA18060','FMA22310'],'muscular'),
+ ('serratus','Serrato anterior',['FMA13397'],'muscular'),
+ ('erectors','Erectores de la columna',['FMA77177','FMA77178','FMA77179'],'muscular'),
  ('clavicle','Clavícula',['FMA13321'],'skeletal'),
  ('scapula','Escápula',['FMA13394'],'skeletal'),
  ('sternum','Esternón',['FMA7485'],'skeletal'),
