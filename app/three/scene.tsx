@@ -73,11 +73,19 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
    return {x:(anchorPoint.x+1)*el.clientWidth/2,y:(1-anchorPoint.y)*el.clientHeight/2,world};
   };
   // ¿Se ve desde la cámara? Rayo hasta el punto: lo primero que toca debe ser la propia estructura
-  const seen=(ids:string[],world:T.Vector3,s:SceneState)=>{
+  const seenFrom=(ids:string[],world:T.Vector3,s:SceneState)=>{
    occDir.copy(world).sub(camera.position).normalize();occRay.set(camera.position,occDir);
    let nearest=Infinity,found=-1;
    pickers.forEach((mesh,i)=>{if(!mesh||!usable(i,s))return;occBox.copy(bounds[i]).translate(mesh.position);if(!occRay.ray.intersectBox(occBox,occHit)||occHit.distanceTo(camera.position)>nearest)return;const hits=occRay.intersectObject(mesh,false);if(hits[0]&&hits[0].distance<nearest){nearest=hits[0].distance;found=i;}});
    return found>=0&&ids.includes(atlas.parts[found].id);
+  };
+  // En grupos largos (p. ej. erectores, del cuello a la pelvis) el centro puede quedar tapado:
+  // si es así, se prueba el centro de cada pieza; basta con que una se vea
+  const seen=(ids:string[],world:T.Vector3,s:SceneState)=>{
+   if(seenFrom(ids,world,s))return true;
+   for(const id of ids){const i=indexById.get(id);if(i===undefined||!usable(i,s))continue;
+    if(seenFrom(ids,partOffset.set(data[i*4],data[i*4+1],data[i*4+2]).add(centers[i]).clone(),s))return true;}
+   return false;
   };
   let seenKey='',wasSettled=false;const seenCache=new Map<string,boolean>();
   const updateNames=(s:SceneState,settled:boolean)=>{
@@ -92,7 +100,7 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
    if(point){
     const visibleNow=isSeen('__selected',s.selected,point.world);
     tag.classList.toggle('behind',visibleNow===false);leader.classList.toggle('behind',visibleNow===false);
-    tag.textContent=visibleNow===false?`${label} · detrás, gira el modelo`:label!;
+    tag.textContent=visibleNow===false?`${label} · oculto, gira el modelo`:label!;
     const tw=tag.offsetWidth,th=tag.offsetHeight,dir=point.x<w/2?-1:1;
     const left=Math.max(8,Math.min(w-tw-8,point.x+dir*(w<600?70:120)-tw/2)),top=Math.max(8,Math.min(h-th-8,point.y-th/2-24));
     tag.style.transform=`translate(${left}px,${top}px)`;
