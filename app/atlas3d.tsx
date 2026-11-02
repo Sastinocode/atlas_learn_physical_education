@@ -7,10 +7,13 @@ import {opacityFor} from './three/display-options';
 import {structures,questions} from './content';
 import {coreStructures} from './core-content';
 import {fichas3D,notas3D} from './three/fichas-3d';
+import {nombreEs,Z_ANATOMY_CREDIT,Z_ANATOMY_URL} from './three/names-es';
 
 import {THREE_STORAGE} from './three-storage';
 export {THREE_STORAGE};
-const atlas=model as unknown as Atlas;
+// Versión 8 · Fase 2: el esqueleto de contexto se nombra en español (solo cambia el texto; los IDs no)
+const CONTEXT='Contexto óseo · ';
+const atlas={...model,parts:model.parts.map(p=>p.name.startsWith(CONTEXT)?{...p,name:CONTEXT+(nombreEs(p.sourceName)?.name??p.sourceName)}:p)} as unknown as Atlas;
 const initial=():SceneState=>({visible:['skeletal','muscular','connective'],selected:[],isolate:false,explode:0,view:'front',rotate:false,reset:0,offset:[0,0,0],opacity:{skeletal:1,muscular:1,connective:1},lightweight:false});
 const layerNames={skeletal:'Huesos',muscular:'Músculos',connective:'Tendón calcáneo'};
 const related:Record<string,string[]>={pectoral:['r4','e4'],deltoid:['r6','e6'],biceps:['r5','e5'],triceps:['r4'],glute:['r2','m4'],glutemed:['m1','m3','m9'],quad:['r1'],hamstrings:['m9'],gastro:['r3'],soleus:['e3'],tibant:['m2','m10'],achilles:['m5','m8'],coxal:['m7','m9'],femur:['m9']};
@@ -23,6 +26,7 @@ export default function Atlas3D({onQuestion,focusId}:{onQuestion:(id:string)=>vo
  const firstView=useRef(true);
  const guide=model.learning.find(c=>c.elements.some(id=>state.selected.includes(id)));
  const selected=atlas.parts.find(p=>state.selected.includes(p.id));
+ const source=selected?model.parts.find(p=>p.id===selected.id)?.sourceName:undefined,nombre=source?nombreEs(source):undefined;
  // Texto de la ficha: Explorar; si no existe, laboratorio del core; si tampoco, fichas propias del 3D (pendientes de revisión)
  const original=structures.find(s=>s.id===guide?.id)??coreStructures.find(s=>s.id===guide?.id)??(guide?fichas3D[guide.id]:undefined);
  const extra=guide?fichas3D[guide.id]:undefined;
@@ -77,12 +81,12 @@ export default function Atlas3D({onQuestion,focusId}:{onQuestion:(id:string)=>vo
     <h3>Desplazar la selección</h3><p className="small-note">Mueve sus piezas juntas para observar lo que hay debajo. Las flechas del teclado ajustan los controles.</p>{['Horizontal','Vertical','Profundidad'].map((label,i)=><label className="three-slider" key={label}>{label}<input aria-label={`Desplazamiento ${label.toLowerCase()}`} type="range" min="-.6" max=".6" step=".05" value={state.offset?.[i]||0} onChange={e=>translate(i,Number(e.target.value))}/></label>)}
     <button className="secondary full" onClick={()=>commit({...state,offset:[0,0,0],explode:0,isolate:false})}>Devolver a su posición</button>
     {challenges.length>0&&<><h3>Preguntas para el aula</h3>{challenges.map(q=><button className="text-button full" key={q.id} onClick={()=>onQuestion(q.id)}>{q.mode} · {q.topic} →</button>)}</>}
-    <details><summary>Identificadores y alcance</summary><p>{guide.elements.length} mallas; un grupo puede reunir varios músculos y ambos lados. Referencias: {guide.sourceIds.join(', ')}.</p>{notas3D[guide.id]&&<p>{notas3D[guide.id]}</p>}{extra?.source&&<p>Fuente del texto: <a href={extra.source.url} target="_blank" rel="noreferrer">{extra.source.label}</a></p>}</details></>:<p>{selected?'Pieza del esqueleto de contexto. Se conserva su nombre original en inglés; no tiene ficha funcional propia en esta selección.':'Elige una ficha de la lista o pulsa el modelo. Las fichas conservan su función y conexión con las preguntas.'}</p>}
+    <details><summary>Identificadores y alcance</summary><p>{guide.elements.length} mallas; un grupo puede reunir varios músculos y ambos lados. Referencias: {guide.sourceIds.join(', ')}.</p>{notas3D[guide.id]&&<p>{notas3D[guide.id]}</p>}{extra?.source&&<p>Fuente del texto: <a href={extra.source.url} target="_blank" rel="noreferrer">{extra.source.label}</a></p>}</details></>:<>{nombre?.review&&<span className="pill review-pill">Nombre pendiente de revisión docente</span>}<p>{selected?`Pieza del esqueleto de contexto; no tiene ficha funcional propia en esta selección. Nombre original en BodyParts3D: ${source}.${nombre?.origin==='z-anatomy'?' Nombre en español: Z-Anatomy.':''}`:'Elige una ficha de la lista o pulsa el modelo. Las fichas conservan su función y conexión con las preguntas.'}</p></>}
    </aside>
   </div>
   {focus&&<p className="notice"><b>{guide?.name||selected?.name||'Selecciona una estructura'}</b>{ficha?` · ${ficha.fn}`:''}</p>}
   <p className="notice"><b>Separar piezas no simula un movimiento articular.</b> Los desplazamientos sirven para inspeccionar la anatomía; no representan inserciones modificadas, amplitudes de movilidad ni contracciones. Las articulaciones y los movimientos se trabajan en el atlas 2D y el Taller.</p>
-  <details className="three-credits"><summary>Fuentes, licencias y límites de esta adaptación</summary><p>{scope}</p><p>El dorsal ancho, el recto abdominal, el transverso del abdomen y el oblicuo interno no existen en BodyParts3D 4.0, así que no aparecen en el 3D. Dorsal ancho y recto abdominal se estudian en Explorar.</p><p>Motor adaptado de <a href="https://github.com/ashemag/human-atlas" target="_blank" rel="noreferrer">Human Atlas, ashemag</a> (MIT). Modelos: BodyParts3D, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Adaptaciones: selección docente, agrupación y nombres en español, corrección de clasificación del tibial anterior, empaquetado local y desplazamientos de inspección. Se conservan las geometrías simplificadas del repositorio.</p><p><a href="./credits/human-atlas-MIT.txt" target="_blank">Licencia del código</a> · <a href="./credits/BodyParts3D.md" target="_blank">Atribución completa de los datos</a></p></details>
+  <details className="three-credits"><summary>Fuentes, licencias y límites de esta adaptación</summary><p>{scope}</p><p>El dorsal ancho, el recto abdominal, el transverso del abdomen y el oblicuo interno no existen en BodyParts3D 4.0, así que no aparecen en el 3D. Dorsal ancho y recto abdominal se estudian en Explorar.</p><p>Motor adaptado de <a href="https://github.com/ashemag/human-atlas" target="_blank" rel="noreferrer">Human Atlas, ashemag</a> (MIT). Modelos: BodyParts3D, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Adaptaciones: selección docente, agrupación y nombres en español, corrección de clasificación del tibial anterior, empaquetado local y desplazamientos de inspección. Se conservan las geometrías simplificadas del repositorio.</p><p>Nombres en español de parte del esqueleto de contexto: <a href={Z_ANATOMY_URL} target="_blank" rel="noreferrer">{Z_ANATOMY_CREDIT}</a>. El resto son nombres propios pendientes de revisión docente.</p><p><a href="./credits/human-atlas-MIT.txt" target="_blank">Licencia del código</a> · <a href="./credits/BodyParts3D.md" target="_blank">Atribución completa de los datos</a></p></details>
   <p className="small-note">{saveError?'⚠ No se ha podido recuperar o guardar la vista 3D.':'✓ Vista 3D guardada en este navegador.'} La exploración 3D no concede puntos; las preguntas enlazadas usan el marcador del equipo activo.</p>
  </section>;
 }
