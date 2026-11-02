@@ -150,3 +150,24 @@ Añade nueve fichas del core por capas, respiración y estabilidad, y un cuestio
 - Abre ABRIR-AULA-ONLINE.cmd y visita http://localhost:4175/live/ para crear una sala.
 - Comparte el enlace público temporal que contiene su código: permite responder desde wifi o datos móviles, con alias ficticios.
 - Consulta GUIA-AULA-EN-DIRECTO.md para tiempos, clasificación, exportación, reconexión y cierre. Esta función necesita el servidor abierto; no funciona al abrir solo index.html.
+
+## Versión 8 · Fase 1: más músculos en el Atlas 3D
+
+Se añaden al visor 3D tres fichas nuevas, tomadas de BodyParts3D 4.0 (vía Human Atlas) y unidas **explícitamente por sus identificadores FMA**, sin asignar mallas por parecido:
+
+| Ficha 3D | Conceptos FMA | Mallas | Texto de la ficha |
+|---|---|---|---|
+| Psoas ilíaco | FMA18060 (psoas mayor) + FMA22310 (ilíaco) | 4 (2 por lado) | Propio, **pendiente de revisión docente** |
+| Serrato anterior | FMA13397 | 2 (1 por lado) | Propio, **pendiente de revisión docente** |
+| Erectores de la columna | FMA77177 (iliocostal) + FMA77178 (longísimo) + FMA77179 (espinoso) | 16 | El de la ficha del core |
+
+- BodyParts3D no tiene un concepto único «psoas ilíaco» ni «erectores de la columna»: por eso se unen sus porciones. El semiespinoso no se incluye (es transversoespinoso).
+- El concepto del espinoso (FMA77179) incluye dos mallas cervicales que los datos solo llaman «spinalis», sin porción ni lado. Se incluyen por pertenecer a ese concepto y se indica en «Identificadores y alcance».
+- **No existen en BodyParts3D 4.0** y no se han añadido: dorsal ancho, recto abdominal, transverso del abdomen, oblicuo interno, multífidos y cuadrado lumbar. Dorsal ancho y recto abdominal siguen en Explorar con una nota; el visor 3D lo indica bajo la lista.
+- Como el modelo no tiene recto abdominal ni oblicuo interno, el psoas ilíaco se ve de frente: en un cuerpo real lo cubren esos músculos y las vísceras.
+- Los textos de psoas ilíaco y serrato anterior están en `app/three/fichas-3d.ts` (fuente: OpenStax A&P 2e, apartados 11.5 y 11.6) y llevan la etiqueta «Texto pendiente de revisión docente» hasta que se revisen.
+- La etiqueta sobre el modelo dice «oculto, gira el modelo» cuando la estructura elegida está tapada; en grupos largos comprueba cada pieza.
+
+Pesos: `model.json` pasa de 7,84 MB a 9,05 MB (+15,4 %; 25 → 28 fichas y 313 → 335 mallas). `atlas3d.js` pasa de 8,39 MB a 9,61 MB (comprimido, de 5,98 MB a 6,89 MB). `atlas.js` no cambia de forma apreciable (+168 bytes).
+
+Para regenerar el modelo: `python scripts/prepare-atlas.py` desde la raíz, con `../human-atlas-reference` (revisión 1c38bf3) al lado del proyecto. Sin cambios en la lista, el resultado es idéntico byte a byte.
