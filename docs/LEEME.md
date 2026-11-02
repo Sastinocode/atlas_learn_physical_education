@@ -171,3 +171,13 @@ Se añaden al visor 3D tres fichas nuevas, tomadas de BodyParts3D 4.0 (vía Huma
 Pesos: `model.json` pasa de 7,84 MB a 9,05 MB (+15,4 %; 25 → 28 fichas y 313 → 335 mallas). `atlas3d.js` pasa de 8,39 MB a 9,61 MB (comprimido, de 5,98 MB a 6,89 MB). `atlas.js` no cambia de forma apreciable (+168 bytes).
 
 Para regenerar el modelo: `python scripts/prepare-atlas.py` desde la raíz, con `../human-atlas-reference` (revisión 1c38bf3) al lado del proyecto. Sin cambios en la lista, el resultado es idéntico byte a byte.
+
+## Versión 8 · Fase 2: nombres en español del esqueleto de contexto
+
+Las 230 piezas óseas de contexto del visor 3D se veían con su nombre en inglés («Contexto óseo · Sacrum»). Ahora se ven en español («Contexto óseo · Hueso sacro»). **Solo cambia el texto**: los IDs de las mallas, las fichas, las preguntas y lo guardado en el navegador siguen igual.
+
+- **Fuente:** Z-Anatomy (CC-BY-SA 4.0). No existe un `TA2.csv`: lo que publica es una tabla de traducción (`Resources/Translations0.txt`) **sin identificadores FMA**, solo con el nombre en inglés. Por eso solo se usa cuando el nombre en inglés coincide exactamente: 41 nombres (costillas, metacarpianos, metatarsianos, cráneo, sacro, mandíbula, tarso…).
+- **Tabla propia, pendiente de revisión docente:** 100 nombres que Z-Anatomy escribe de otra forma (vértebras, discos, falanges, dientes, carpo). Se han escrito con reglas fijas, no por parecido. También se usan términos habituales en España donde Z-Anatomy dice «Hueso Talo», «Hueso lunado», «Hueso triquetral» o «Hueso capitado» (astrágalo, semilunar, piramidal, hueso grande).
+- Al pulsar un hueso de contexto, la ficha muestra su nombre original de BodyParts3D y, si el nombre es propio, la etiqueta «Nombre pendiente de revisión docente».
+- Pesos: `model.json` no cambia (9,05 MB). `atlas3d.js` pasa de 9.605.944 a 9.615.575 bytes (+0,1 %). `atlas.js` no cambia (1.470.260 bytes).
+- Todo está en `app/three/names-es.ts`; para corregir un nombre basta con cambiar su texto allí. La atribución está en el panel de créditos del 3D y en `public/credits/Z-Anatomy.md`.
