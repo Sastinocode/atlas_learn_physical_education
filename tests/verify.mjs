@@ -138,3 +138,16 @@ for(const l of model3d.learning){
 }
 for(const [id,f] of Object.entries(f3d.fichas3D))assert.ok(f.review&&f.kind&&f.location&&f.fn&&f.example&&f.source?.url.startsWith('https://openstax.org/'),'Ficha 3D propia incompleta: '+id);
 console.log('PASS: fichas del Atlas 3D con texto (Explorar, core o propias marcadas para revisión docente).');
+// Versión 8 · Fase 2: cada pieza del esqueleto de contexto tiene nombre en español, con lado correcto y origen declarado
+const nes=moduleFrom('app/three/names-es.ts');
+const ctx3d=model3d.parts.filter(p=>p.name.startsWith('Contexto óseo · '));
+assert.equal(ctx3d.length,230);
+for(const p of ctx3d){
+ const n=nes.nombreEs(p.sourceName);assert.ok(n,'Hueso de contexto sin nombre en español: '+p.sourceName);
+ assert.equal(n.review,n.origin==='propio');assert.ok(!/[A-Za-z]+ (bone|tooth|vertebra|phalanx)/.test(n.name),'Nombre sin traducir: '+n.name);
+ const side=/(^| of )left /i.test(p.sourceName)?'izquierda':/(^| of )right /i.test(p.sourceName)?'derecha':'';
+ assert.equal(n.name.endsWith(' · izquierda')?'izquierda':n.name.endsWith(' · derecha')?'derecha':'',side,'Lado incorrecto: '+p.sourceName);
+}
+assert.equal(nes.nombreEs('Left talus').name,'Astrágalo (talus) · izquierda');assert.equal(nes.nombreEs('Sacrum').origin,'z-anatomy');
+assert.ok(nes.Z_ANATOMY_CREDIT==='Z-Anatomy - The libre 3D atlas of anatomy - CC-BY-SA 4.0');
+console.log(`PASS: ${ctx3d.length} piezas de contexto con nombre en español (${ctx3d.filter(p=>nes.nombreEs(p.sourceName).origin==='z-anatomy').length} de Z-Anatomy, el resto propias pendientes de revisión) y lado correcto.`);
