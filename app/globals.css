@@ -184,3 +184,6 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 /* ===== Accesibilidad del visor 3D ===== */
 .three-canvas canvas:focus-visible{outline:3px solid #9a6212;outline-offset:-3px}
 .keyboard-help kbd{font-family:inherit;font-size:.8rem;border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:#fffdf8}
+
+/* Versión 8: fichas 3D con texto pendiente de revisión */
+.review-pill{background:#fbefd9;border-color:#c98a2c;color:#6b4410;margin-left:6px}

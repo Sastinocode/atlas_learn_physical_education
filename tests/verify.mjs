@@ -128,3 +128,13 @@ assert.ok(csv.includes('Participante 01;Juego 10;;;Completada (10/10);700;'));
 assert.ok(ce.formatDate(at)&&/26/.test(ce.formatDate(at))&&csv.includes(ce.formatDate(at)),'Fecha y hora legibles');
 assert.equal(ce.formatDate(undefined),'');
 console.log('PASS: exportación CSV para Excel: BOM, separador ;, comillas, acentos, fórmulas neutralizadas, resultados por equipo, Explicar y partidas.');
+
+// Versión 8 · Fase 1: toda ficha del 3D tiene texto (Explorar, core o fichas propias) salvo el tendón calcáneo, con texto fijo
+const model3d=JSON.parse(readFileSync('app/three/model.json','utf8'));
+const coreC=moduleFrom('app/core-content.ts'),f3d=moduleFrom('app/three/fichas-3d.ts');
+for(const l of model3d.learning){
+ if(l.id==='achilles')continue;
+ assert.ok(c.structures.some(s=>s.id===l.id)||coreC.coreStructures.some(s=>s.id===l.id)||f3d.fichas3D[l.id],'Ficha 3D sin texto: '+l.id);
+}
+for(const [id,f] of Object.entries(f3d.fichas3D))assert.ok(f.review&&f.kind&&f.location&&f.fn&&f.example&&f.source?.url.startsWith('https://openstax.org/'),'Ficha 3D propia incompleta: '+id);
+console.log('PASS: fichas del Atlas 3D con texto (Explorar, core o propias marcadas para revisión docente).');
