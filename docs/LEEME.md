@@ -181,3 +181,15 @@ Las 230 piezas óseas de contexto del visor 3D se veían con su nombre en inglé
 - Al pulsar un hueso de contexto, la ficha muestra su nombre original de BodyParts3D y, si el nombre es propio, la etiqueta «Nombre pendiente de revisión docente».
 - Pesos: `model.json` no cambia (9,05 MB). `atlas3d.js` pasa de 9.605.944 a 9.615.575 bytes (+0,1 %). `atlas.js` no cambia (1.470.260 bytes).
 - Todo está en `app/three/names-es.ts`; para corregir un nombre basta con cambiar su texto allí. La atribución está en el panel de créditos del 3D y en `public/credits/Z-Anatomy.md`.
+
+## Versión 8 · Fase 3 (piloto): movimiento en el Atlas 3D
+
+Piloto con **un solo gesto: flexión de codo (curl de bíceps)**, en la columna izquierda del Atlas 3D («Movimiento · piloto»).
+
+- Las piezas del modelo son rígidas y no traen articulaciones. Por eso solo **giran los huesos**: radio, cúbito y los huesos de la mano (29 por lado), alrededor del eje izquierda-derecha del modelo.
+- El punto de giro **se estima**: es la media de los vértices de la franja más baja (2 cm) de cada húmero. BodyParts3D no trae centros ni ejes articulares.
+- El bíceps y el tríceps **no se deforman**: se quedan quietos. Al empezar, la vista pasa a lateral, los músculos quedan al 35 % de opacidad y se resalta el bíceps braquial (agonista principal).
+- El control va de 0 a 100 % sin grados. El ángulo máximo (2 radianes) es didáctico, **no es un rango articular real**. El aviso «Esquemático» está siempre visible en el panel.
+- Al separar piezas, el giro se anula. El estado del giro no se guarda: no cambian la clave `cuerpo-movimiento-3d-v1`, los IDs ni las puntuaciones.
+- Los datos de la articulación están aparte, en `app/three/joints-3d.ts` (hueso de referencia, franja, piezas que giran, signo, ángulo máximo, agonista y antagonista).
+- Pesos: `model.json` no cambia. `atlas3d.js` pasa de 9.615.575 a 9.619.284 bytes (+0,04 %). `atlas.js` no cambia (1.470.260 bytes).
