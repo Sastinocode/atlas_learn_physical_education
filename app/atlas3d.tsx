@@ -8,6 +8,7 @@ import {structures,questions} from './content';
 import {coreStructures} from './core-content';
 import {fichas3D,notas3D} from './three/fichas-3d';
 import {nombreEs,Z_ANATOMY_CREDIT,Z_ANATOMY_URL} from './three/names-es';
+import {JOINTS3D} from './three/joints-3d';
 
 import {THREE_STORAGE} from './three-storage';
 export {THREE_STORAGE};
@@ -20,7 +21,7 @@ const related:Record<string,string[]>={pectoral:['r4','e4'],deltoid:['r6','e6'],
 export default function Atlas3D({onQuestion,focusId}:{onQuestion:(id:string)=>void;focusId?:string}){
  const [state,setState]=useState<SceneState>(initial),[history,setHistory]=useState<SceneState[]>([]);
  const [progress,setProgress]=useState(0),[error,setError]=useState(''),[ready,setReady]=useState(false),[saveError,setSaveError]=useState(false);
- const [query,setQuery]=useState(''),[retry,setRetry]=useState(0),[focus,setFocus]=useState(false),[showNames,setShowNames]=useState(false);
+ const [query,setQuery]=useState(''),[retry,setRetry]=useState(0),[focus,setFocus]=useState(false),[showNames,setShowNames]=useState(false),[flex,setFlex]=useState(0);
  useEffect(()=>{const exit=(e:KeyboardEvent)=>{if(e.key==='Escape')setFocus(false);};window.addEventListener('keydown',exit);return()=>window.removeEventListener('keydown',exit);},[]);
  const [announce,setAnnounce]=useState('');
  const firstView=useRef(true);
@@ -51,6 +52,9 @@ export default function Atlas3D({onQuestion,focusId}:{onQuestion:(id:string)=>vo
  },[guide?.id]);
  useEffect(()=>{if(firstView.current){firstView.current=false;return;}setAnnounce(`Vista ${({front:'anterior, de frente',back:'posterior',side:'lateral','three-quarter':'oblicua'} as Record<string,string>)[state.view]??state.view}.`);},[state.view,state.reset]);
  function commit(next:SceneState){setHistory(h=>[...h.slice(-19),state]);setState(next);}
+ // Piloto de movimiento (esquemático): al empezar se ve de lado, con músculos semitransparentes y el agonista resaltado
+ const motion=JOINTS3D[0],agonist=model.learning.find(c=>c.id===motion.agonist),antagonist=model.learning.find(c=>c.id===motion.antagonist);
+ function moveJoint(value:number){if(flex===0&&value>0)commit({...state,view:'side',opacity:{...state.opacity,muscular:.35},selected:agonist?.elements??[],isolate:false,explode:0,offset:[0,0,0],rotate:false,reset:state.reset+1});setFlex(value);}
  function select(id:string){const c=model.learning.find(x=>x.id===id||x.elements.includes(id));const part=atlas.parts.find(p=>p.id===(c?.elements[0]||id));const opacity=part&&opacityFor(state.opacity,part.system)<.15?{...state.opacity,[part.system]:1}:state.opacity;commit({...state,opacity,selected:c?c.elements:[id],isolate:false,explode:0,offset:[0,0,0],rotate:false});}
  function translate(axis:number,value:number){const offset=[...(state.offset||[0,0,0])] as [number,number,number];offset[axis]=value;commit({...state,offset,isolate:false});}
  const scope='Selección docente de 28 estructuras o grupos, con 335 mallas incluidas las piezas óseas de contexto. Referencia corporal adulta masculina; no representa todas las anatomías.';
@@ -61,11 +65,12 @@ export default function Atlas3D({onQuestion,focusId}:{onQuestion:(id:string)=>vo
   <div className="three-grid">
    <aside className="three-library"><h3>Capas visibles</h3>{Object.entries(layerNames).map(([id,name])=><label className="three-check" key={id}><input type="checkbox" checked={state.visible.includes(id as SystemId)} onChange={()=>commit({...state,selected:[],isolate:false,offset:[0,0,0],visible:state.visible.includes(id as SystemId)?state.visible.filter(x=>x!==id):[...state.visible,id as SystemId]})}/>{name}</label>)}
     <details className="three-opacity"><summary>Transparencia por capas</summary><p className="small-note">100 % = opaco. Las capas por debajo del 15 % dejan pasar la selección hacia el interior.</p>{Object.entries(layerNames).map(([id,name])=><label className="three-slider" key={id}>{name} · {Math.round(opacityFor(state.opacity,id as SystemId)*100)} %<input aria-label={`Opacidad de ${name.toLowerCase()}`} type="range" min="0" max="100" step="5" value={Math.round(opacityFor(state.opacity,id as SystemId)*100)} onChange={e=>commit({...state,opacity:{...state.opacity,[id]:Number(e.target.value)/100}})}/></label>)}</details>
+    <details className="three-motion" open><summary>Movimiento · piloto</summary><p className="notice"><b>Esquemático.</b> Solo giran los huesos del antebrazo y la mano alrededor de un punto del codo estimado con la forma del húmero. No simula biomecánica, activación muscular ni rangos articulares reales, y los músculos no se deforman.</p><label className="three-slider">{motion.name} · {motion.exercise.toLowerCase()}<input type="range" min="0" max="100" step="5" value={Math.round(flex*100)} disabled={progress<100||!!error} aria-valuetext={flex===0?'Codo extendido':`Flexión esquemática, ${Math.round(flex*100)} % del recorrido del control`} onChange={e=>moveJoint(Number(e.target.value)/100)}/></label><p className="small-note">Plano {motion.plane.toLowerCase()} · eje {motion.axis.toLowerCase()}. Se resalta el {agonist?.name.toLowerCase()} (agonista principal); el {antagonist?.name.toLowerCase()} es el antagonista. Ambos se quedan quietos: el modelo no los acorta ni los estira.</p>{flex>0&&<button className="secondary full" onClick={()=>setFlex(0)}>Volver a extensión</button>}</details>
     <label className="three-search">Buscar una ficha<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Ej.: sóleo, radio, tendón…"/></label>
     <nav className="three-list" aria-label="Estructuras 3D">{available.map(c=><button key={c.id} className={guide?.id===c.id?'selected':''} aria-pressed={guide?.id===c.id} onClick={()=>select(c.id)}>{c.name}<small>{c.elements.length} piezas del modelo</small></button>)}<p className="small-note three-missing">Dorsal ancho y recto abdominal no están en este modelo (BodyParts3D no los incluye): consúltalos en Explorar.</p>{!available.length&&<p>No hay coincidencias en la selección docente.</p>}</nav>
    </aside>
    <div className="three-center"><div className="three-views" aria-label="Vistas del modelo">{(['front','back','side','three-quarter'] as View[]).map((v,i)=><button className="secondary" key={v} aria-pressed={state.view===v} onClick={()=>commit({...state,view:v,explode:0,reset:state.reset+1,rotate:false})}>{['Anterior','Posterior','Lateral','Oblicua'][i]}</button>)}</div>
-    <div className="three-canvas">{ready&&!error&&<AnatomyScene key={retry} atlas={atlas} state={state} onSelect={select} onHome={()=>commit({...state,view:'front',explode:0,rotate:false,reset:state.reset+1})} onProgress={setProgress} onError={setError} label={guide?.name||selected?.name} labels={showNames?model.learning:null}/>}
+    <div className="three-canvas">{ready&&!error&&<AnatomyScene key={retry} atlas={atlas} state={state} onSelect={select} onHome={()=>commit({...state,view:'front',explode:0,rotate:false,reset:state.reset+1})} onProgress={setProgress} onError={setError} label={guide?.name||selected?.name} labels={showNames?model.learning:null} pose={flex>0?{id:motion.id,value:flex}:null}/>}
      {progress<100&&!error&&<p className="three-loading" role="status">Preparando modelo 3D… {progress}%</p>}
      {error&&<div className="three-loading" role="alert"><p>{error}</p><button className="secondary" onClick={()=>{setError('');setProgress(0);setRetry(n=>n+1);}}>Reintentar carga</button><p>El atlas 2D y los retos siguen disponibles en las pestañas superiores.</p></div>}
     </div>

@@ -187,3 +187,4 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 
 /* Versión 8: fichas 3D con texto pendiente de revisión */
 .review-pill{background:#fbefd9;border-color:#c98a2c;color:#6b4410;margin-left:6px}
+.three-motion{border-bottom:1px solid #f0e9de;margin:14px 0}.three-motion .three-slider input{min-height:44px}.three-motion .notice{font-size:.8rem;padding:12px}
