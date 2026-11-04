@@ -151,3 +151,14 @@ for(const p of ctx3d){
 assert.equal(nes.nombreEs('Left talus').name,'Astrágalo (talus) · izquierda');assert.equal(nes.nombreEs('Sacrum').origin,'z-anatomy');
 assert.ok(nes.Z_ANATOMY_CREDIT==='Z-Anatomy - The libre 3D atlas of anatomy - CC-BY-SA 4.0');
 console.log(`PASS: ${ctx3d.length} piezas de contexto con nombre en español (${ctx3d.filter(p=>nes.nombreEs(p.sourceName).origin==='z-anatomy').length} de Z-Anatomy, el resto propias pendientes de revisión) y lado correcto.`);
+// Versión 8 · Fase 3 (piloto): datos esquemáticos de la flexión de codo en el 3D
+const j3d=moduleFrom('app/three/joints-3d.ts');
+assert.equal(j3d.JOINTS3D.length,1);const elbow3d=j3d.JOINTS3D[0];
+assert.ok(elbow3d.maxAngle>0&&elbow3d.maxAngle<=2.5&&elbow3d.rotation==='x');
+const movers=model3d.parts.filter(p=>j3d.movesWith(elbow3d,p.sourceName,p.system));
+assert.equal(movers.length,58);assert.equal(movers.filter(p=>j3d.sideOf(p.sourceName)==='left').length,29);
+assert.ok(movers.every(p=>p.system==='skeletal'&&!/humerus/i.test(p.sourceName)),'Solo giran huesos distales al codo');
+for(const side of ['left','right'])assert.equal(model3d.parts.filter(p=>j3d.sideOf(p.sourceName)===side&&j3d.isPivot(elbow3d,p.sourceName)).length,1);
+for(const id of [elbow3d.agonist,elbow3d.antagonist])assert.ok(model3d.learning.some(l=>l.id===id));
+assert.ok(/ESQUEMÁTICOS/.test(readFileSync('app/three/joints-3d.ts','utf8')));
+console.log('PASS: piloto de movimiento 3D (flexión de codo): 58 huesos que giran, punto de giro en cada húmero, agonista y antagonista con ficha.');

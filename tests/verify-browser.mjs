@@ -72,6 +72,15 @@ for(const vp of viewports){
   if(name==='Atlas 3D'){
    if(!loaded3d)fail(where,'no se ha pedido atlas3d.js');
    try{await page.locator('main canvas').first().waitFor({timeout:30000});}catch{fail(where,'no aparece el visor 3D (canvas)');}
+   // Piloto de movimiento: aviso «Esquemático», el control gira el codo y resalta el agonista; luego vuelve a extensión
+   const flex=page.locator('.three-motion input[type=range]');
+   try{await page.waitForFunction(()=>!document.querySelector('.three-motion input')?.disabled,null,{timeout:30000});}catch{fail(where,'el control de flexión de codo no se activa');}
+   if(!(await page.locator('.three-motion .notice').innerText()).startsWith('Esquemático'))fail(where,'falta el aviso «Esquemático» del movimiento');
+   await flex.fill('60');await page.waitForTimeout(600);
+   if((await page.locator('.three-detail h2').innerText()).trim()!=='Bíceps braquial')fail(where,'al flexionar el codo no se resalta el bíceps braquial');
+   if(!(await flex.getAttribute('aria-valuetext'))?.includes('60 %'))fail(where,'el control de flexión no anuncia su posición');
+   await page.locator('.three-motion').getByRole('button',{name:'Volver a extensión'}).click();
+   if(await flex.inputValue()!=='0')fail(where,'«Volver a extensión» no devuelve el codo a 0');
   }
   const text=(await page.locator('main').innerText()).trim();
   if(text.length<80)fail(where,'la pantalla casi no tiene contenido');
