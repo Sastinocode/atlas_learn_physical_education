@@ -8,11 +8,16 @@ import {decodeModelResponse} from './model-download';
 import {PointerTap} from './pointer-tap';
 import {opacityFor,renderRatio,createDemandLoop} from './display-options';
 import {SYSTEMS,type Atlas,type SceneState} from './anatomy';
+import {JOINTS3D,sideOf,movesWith,isPivot} from './joints-3d';
 export type NameTag={id:string;name:string;elements:string[]};
-interface Props {atlas:Atlas;state:SceneState;onSelect:(id:string)=>void;onProgress:(n:number)=>void;onError:(s:string)=>void;label?:string;labels?:NameTag[]|null;onHome?:()=>void}
-export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,label,labels,onHome}:Props){
+// Piloto de movimiento (Versión 8 · Fase 3): id de la articulación de joints-3d.ts y posición del control, de 0 a 1
+export type Pose={id:string;value:number};
+interface Props {atlas:Atlas;state:SceneState;onSelect:(id:string)=>void;onProgress:(n:number)=>void;onError:(s:string)=>void;label?:string;labels?:NameTag[]|null;onHome?:()=>void;pose?:Pose|null}
+export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,label,labels,onHome,pose}:Props){
  const invalidateRef=useRef<()=>void>(()=>{});
  useEffect(()=>invalidateRef.current(),[state]);
+ const posed=useRef(pose);posed.current=pose;
+ useEffect(()=>invalidateRef.current(),[pose?.id,pose?.value]);
  const names=useRef({label,labels});names.current={label,labels};
  useEffect(()=>invalidateRef.current(),[label,labels]);
  const host=useRef<HTMLDivElement>(null),latest=useRef(state),select=useRef(onSelect);
@@ -44,6 +49,19 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
   const innerRing=new T.Mesh(new T.RingGeometry(.55,.551,128),new T.MeshBasicMaterial({color:0x8a7558,transparent:true,opacity:.18,side:T.DoubleSide}));innerRing.rotation.x=-Math.PI/2;innerRing.position.y=.001;scene.add(innerRing);
   const width=T.MathUtils.ceilPowerOfTwo(atlas.parts.length),data=new Float32Array(width*4),partTexture=new T.DataTexture(data,width,1,T.RGBAFormat,T.FloatType);partTexture.needsUpdate=true;
   const selectedData=new Uint8Array(width*4),selectionTexture=new T.DataTexture(selectedData,width,1);selectionTexture.needsUpdate=true;
+  // Giro esquemático de huesos rígidos: punto de giro (xyz) y ángulo alrededor del eje x del modelo (w)
+  const jointData=new Float32Array(width*4),jointTexture=new T.DataTexture(jointData,width,1,T.RGBAFormat,T.FloatType);jointTexture.needsUpdate=true;
+  const pivots=new Map<string,T.Vector3>(),unpivot=new T.Matrix4(),xAxis=new T.Vector3(1,0,0);
+  const moved:T.Vector3[]=atlas.parts.map(()=>new T.Vector3());
+  // Punto de giro estimado: media de los vértices del hueso de referencia en su franja más baja
+  const pivotFor=(jointId:string,side:string)=>{
+   const key=jointId+':'+side;if(pivots.has(key))return pivots.get(key)!;
+   const j=JOINTS3D.find(x=>x.id===jointId)!,i=atlas.parts.findIndex(p=>sideOf(p.sourceName??'')===side&&isPivot(j,p.sourceName??''));
+   const pos=pickers[i]?.geometry.getAttribute('position');if(!pos)return null;
+   const low=bounds[i].min.y+j.pivotBand,sum=new T.Vector3();let n=0;
+   for(let v=0;v<pos.count;v++)if(pos.getY(v)<=low){sum.x+=pos.getX(v);sum.y+=pos.getY(v);sum.z+=pos.getZ(v);n++;}
+   const pivot=n?sum.divideScalar(n):centers[i].clone();pivots.set(key,pivot);return pivot;
+  };
   const materials:T.Material[]=[],geometries:T.BufferGeometry[]=[],pickers:(T.Mesh|undefined)[]=[],centers=atlas.parts.map(p=>new T.Vector3().fromArray(p.bounds[0]).add(new T.Vector3().fromArray(p.bounds[1])).multiplyScalar(.5));
   const offsets:T.Vector3[]=[],bounds=atlas.parts.map(p=>new T.Box3(new T.Vector3().fromArray(p.bounds[0]),new T.Vector3().fromArray(p.bounds[1])));
   let packingWidth=1,packingHeight=1;
@@ -67,7 +85,7 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
    // En grupos de ambos lados se nombra el lado que mira a la cámara
    const side=Math.sign(camera.position.x-controls.target.x)||1,near=visibleIdx.filter(i=>Math.sign(centers[i].x)===side);
    const use=near.length?near:visibleIdx;anchorPoint.set(0,0,0);
-   for(const i of use)anchorPoint.add(centers[i]).add(partOffset.set(data[i*4],data[i*4+1],data[i*4+2]));
+   for(const i of use)anchorPoint.add(moved[i]);
    anchorPoint.divideScalar(use.length);const world=anchorPoint.clone();
    anchorPoint.project(camera);if(anchorPoint.z<-1||anchorPoint.z>1)return null;
    return {x:(anchorPoint.x+1)*el.clientWidth/2,y:(1-anchorPoint.y)*el.clientHeight/2,world};
@@ -76,7 +94,7 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
   const seenFrom=(ids:string[],world:T.Vector3,s:SceneState)=>{
    occDir.copy(world).sub(camera.position).normalize();occRay.set(camera.position,occDir);
    let nearest=Infinity,found=-1;
-   pickers.forEach((mesh,i)=>{if(!mesh||!usable(i,s))return;occBox.copy(bounds[i]).translate(mesh.position);if(!occRay.ray.intersectBox(occBox,occHit)||occHit.distanceTo(camera.position)>nearest)return;const hits=occRay.intersectObject(mesh,false);if(hits[0]&&hits[0].distance<nearest){nearest=hits[0].distance;found=i;}});
+   pickers.forEach((mesh,i)=>{if(!mesh||!usable(i,s))return;occBox.copy(bounds[i]).applyMatrix4(mesh.matrix);if(!occRay.ray.intersectBox(occBox,occHit)||occHit.distanceTo(camera.position)>nearest)return;const hits=occRay.intersectObject(mesh,false);if(hits[0]&&hits[0].distance<nearest){nearest=hits[0].distance;found=i;}});
    return found>=0&&ids.includes(atlas.parts[found].id);
   };
   // En grupos largos (p. ej. erectores, del cuello a la pelvis) el centro puede quedar tapado:
@@ -84,7 +102,7 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
   const seen=(ids:string[],world:T.Vector3,s:SceneState)=>{
    if(seenFrom(ids,world,s))return true;
    for(const id of ids){const i=indexById.get(id);if(i===undefined||!usable(i,s))continue;
-    if(seenFrom(ids,partOffset.set(data[i*4],data[i*4+1],data[i*4+2]).add(centers[i]).clone(),s))return true;}
+    if(seenFrom(ids,moved[i].clone(),s))return true;}
    return false;
   };
   let seenKey='',wasSettled=false;const seenCache=new Map<string,boolean>();
@@ -129,9 +147,11 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
   const materialFor=(system:string)=>{
    const m=new T.MeshStandardMaterial({color:SYSTEMS.find(s=>s.id===system)?.color??'#aebbb8',metalness:.08,roughness:.53,side:T.DoubleSide,transparent:system==='integumentary',opacity:system==='integumentary'?.1:1,depthWrite:system!=='integumentary'});
    m.onBeforeCompile=shader=>{
-    shader.uniforms.partState={value:partTexture};shader.uniforms.selectionState={value:selectionTexture};shader.uniforms.stateWidth={value:width};
-    shader.vertexShader='attribute float partIndex; uniform sampler2D partState; uniform sampler2D selectionState; uniform float stateWidth; varying float partVisible; varying float partSelected;\n'+shader.vertexShader;
-    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvec2 stateUv = vec2((partIndex + 0.5) / stateWidth, 0.5); vec4 state = texture2D(partState, stateUv); transformed += state.xyz; partVisible = state.w; partSelected = texture2D(selectionState, stateUv).r;');
+    shader.uniforms.partState={value:partTexture};shader.uniforms.selectionState={value:selectionTexture};shader.uniforms.stateWidth={value:width};shader.uniforms.jointState={value:jointTexture};
+    shader.vertexShader='attribute float partIndex; uniform sampler2D partState; uniform sampler2D selectionState; uniform sampler2D jointState; uniform float stateWidth; varying float partVisible; varying float partSelected;\n'+shader.vertexShader;
+    // Giro rígido alrededor del eje x del modelo (izquierda-derecha), con el punto de giro de joints-3d.ts
+    shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nvec2 stateUv = vec2((partIndex + 0.5) / stateWidth, 0.5); vec4 joint = texture2D(jointState, stateUv); mat3 jointRot = mat3(1.0, 0.0, 0.0, 0.0, cos(joint.w), sin(joint.w), 0.0, -sin(joint.w), cos(joint.w)); objectNormal = jointRot * objectNormal;');
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed = jointRot * (transformed - joint.xyz) + joint.xyz; vec4 state = texture2D(partState, stateUv); transformed += state.xyz; partVisible = state.w; partSelected = texture2D(selectionState, stateUv).r;');
     shader.fragmentShader='varying float partVisible; varying float partSelected;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif (partVisible < 0.5) discard;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.60, 0.12), partSelected * 0.8);');
@@ -170,7 +190,7 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
   const up=(e:PointerEvent)=>{
    const validTap=tap.up(e.pointerId,e.clientX,e.clientY);if(!validTap||!ready)return;const rect=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);raycaster.setFromCamera(pointer,camera);
    let nearest=Infinity,found=-1;const hasSolid=atlas.parts.some((p,i)=>p.system!=='integumentary'&&data[i*4+3]>.5);
-   pickers.forEach((mesh,i)=>{if(!mesh||opacityFor(latest.current.opacity,atlas.parts[i].system)<.15||data[i*4+3]<.5||(hasSolid&&atlas.parts[i].system==='integumentary'))return;worldBox.copy(bounds[i]).translate(mesh.position);if(!raycaster.ray.intersectBox(worldBox,hitPoint))return;const hits=raycaster.intersectObject(mesh,false);if(hits[0]&&hits[0].distance<nearest){nearest=hits[0].distance;found=i;}});
+   pickers.forEach((mesh,i)=>{if(!mesh||opacityFor(latest.current.opacity,atlas.parts[i].system)<.15||data[i*4+3]<.5||(hasSolid&&atlas.parts[i].system==='integumentary'))return;worldBox.copy(bounds[i]).applyMatrix4(mesh.matrix);if(!raycaster.ray.intersectBox(worldBox,hitPoint))return;const hits=raycaster.intersectObject(mesh,false);if(hits[0]&&hits[0].distance<nearest){nearest=hits[0].distance;found=i;}});
    if(found<0&&amount>.45)found=findTarget(e.clientX-rect.left,e.clientY-rect.top,e.pointerType==='touch'?24:16);if(found>=0){hover.hidden=true;select.current(atlas.parts[found].id);}
   };
   // Teclado: flechas giran (Mayús = giro mayor), + y − acercan, Inicio vuelve a la vista de frente
@@ -189,10 +209,11 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
   };
   renderer.domElement.addEventListener('keydown',keydown);
   renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',cancel);
-  const clock=new T.Clock();let lastExtent=-1;
+  const clock=new T.Clock();let lastExtent=-1,lastPoseKey='';
   const animate=()=>{
    if(disposed)return false;const dt=Math.min(clock.getDelta(),.05),s=latest.current;
-   const changed=lastState?.offset!==s.offset||lastState?.visible!==s.visible||lastState?.selected!==s.selected||lastState?.isolate!==s.isolate;
+   const p0=posed.current,joint=p0?JOINTS3D.find(x=>x.id===p0.id):undefined,poseKey=joint&&p0?joint.id+':'+p0.value.toFixed(4):'';
+   const changed=poseKey!==lastPoseKey||lastState?.offset!==s.offset||lastState?.visible!==s.visible||lastState?.selected!==s.selected||lastState?.isolate!==s.isolate;
    if(lastState?.opacity!==s.opacity){mats.forEach((mat,id)=>{const alpha=opacityFor(s.opacity,id);mat.opacity=alpha;const translucent=alpha<1;if(mat.transparent!==translucent){mat.transparent=translucent;mat.depthWrite=!translucent;mat.needsUpdate=true;}});dirty=true;}
    if(lastState?.lightweight!==s.lightweight){renderer.setPixelRatio(renderRatio(!!s.lightweight,devicePixelRatio,el.clientWidth<768||el.clientHeight<600));dirty=true;}
    const moving=Math.abs(amount-s.explode)>.0001;
@@ -208,8 +229,12 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
      if(amount<=.45){const t=amount/.45;const group=SYSTEMS.findIndex(sys=>sys.id===p.system);const angle=group/SYSTEMS.length*Math.PI*2;dx=Math.sin(angle)*t*.48;dy=(c.y-.85)*t*.28;dz=Math.cos(angle)*t*.48;}
      else {const t=(amount-.45)/.55,group=SYSTEMS.findIndex(sys=>sys.id===p.system),angle=group/SYSTEMS.length*Math.PI*2;dx=T.MathUtils.lerp(Math.sin(angle)*.48,destination.x-c.x,t);dy=T.MathUtils.lerp((c.y-.85)*.28,destination.y-c.y,t);dz=T.MathUtils.lerp(Math.cos(angle)*.48,-c.z,t);}
      const selected=selection.has(p.id);if(selected&&s.offset){dx+=s.offset[0];dy+=s.offset[1];dz+=s.offset[2];}data.set([dx,dy,dz,(s.isolate?selected:visible.has(p.system)||selected)?1:0],i*4);selectedData[i*4]=selected?255:0;
-     markerPositions.set(data[i*4+3]>.5?[c.x+dx,c.y+dy,c.z+dz]:[10000,10000,10000],i*3);const mesh=pickers[i];if(mesh){mesh.position.set(dx,dy,dz);mesh.updateMatrix();mesh.updateMatrixWorld(true);}
-    });partTexture.needsUpdate=true;selectionTexture.needsUpdate=true;markerGeometry.attributes.position.needsUpdate=true;lastState=s;lastExtent=amount;dirty=true;
+     // Piloto de movimiento: los huesos de la articulación giran alrededor del punto estimado (se anula al separar piezas)
+     const side=joint&&p0&&movesWith(joint,p.sourceName??'',p.system)?sideOf(p.sourceName??''):'',pivot=side?pivotFor(joint!.id,side):null,angle=pivot?joint!.direction*joint!.maxAngle*p0!.value*Math.max(0,1-amount*5):0;
+     jointData.set(pivot?[pivot.x,pivot.y,pivot.z,angle]:[0,0,0,0],i*4);
+     if(pivot)moved[i].copy(c).sub(pivot).applyAxisAngle(xAxis,angle).add(pivot);else moved[i].copy(c);moved[i].x+=dx;moved[i].y+=dy;moved[i].z+=dz;
+     markerPositions.set(data[i*4+3]>.5?moved[i].toArray():[10000,10000,10000],i*3);const mesh=pickers[i];if(mesh){mesh.position.set(dx,dy,dz);if(pivot){mesh.matrix.makeRotationX(angle).multiply(unpivot.makeTranslation(-pivot.x,-pivot.y,-pivot.z));mesh.matrix.elements[12]+=pivot.x+dx;mesh.matrix.elements[13]+=pivot.y+dy;mesh.matrix.elements[14]+=pivot.z+dz;}else mesh.updateMatrix();mesh.updateMatrixWorld(true);}
+    });partTexture.needsUpdate=true;selectionTexture.needsUpdate=true;jointTexture.needsUpdate=true;lastPoseKey=poseKey;markerGeometry.attributes.position.needsUpdate=true;lastState=s;lastExtent=amount;dirty=true;
    }
    if(s.view!==lastView||s.reset!==lastReset){fit(s.view,amount);lastView=s.view;lastReset=s.reset;}
    if(moving&&!s.isolate)fit(amount>.5?'front':s.view,Math.max(0,(amount-.3)/.7));
@@ -227,7 +252,7 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,la
    lastState=s;return moving||controls.autoRotate||controlsMoving;
   };draw=animate;invalidate();
   const contextLost=(e:Event)=>{e.preventDefault();onError('El dispositivo ha interrumpido WebGL. Recarga el visor o vuelve al atlas 2D.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
-  return()=>{renderer.domElement.removeEventListener('keydown',keydown);disposed=true;abort.abort();loop.dispose();invalidateRef.current=()=>{};document.removeEventListener('visibilitychange',invalidate);observer.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();hover.remove();leader.remove();tag.remove();nameLayer.remove();renderer.dispose();renderer.domElement.remove();};
+  return()=>{renderer.domElement.removeEventListener('keydown',keydown);disposed=true;abort.abort();loop.dispose();invalidateRef.current=()=>{};document.removeEventListener('visibilitychange',invalidate);observer.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();jointTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();hover.remove();leader.remove();tag.remove();nameLayer.remove();renderer.dispose();renderer.domElement.remove();};
  },[atlas]);
  return <div className="scene" ref={host}/>;
 }
